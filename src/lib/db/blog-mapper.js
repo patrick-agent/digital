@@ -71,6 +71,36 @@ function toStringArray(value) {
   return value.map((item) => String(item)).filter(Boolean)
 }
 
+const STRING_COLUMNS = [
+  "title",
+  "slug",
+  "persona",
+  "content",
+  "excerpt",
+  "cover_image",
+  "category",
+  "status",
+  "seo_title",
+  "seo_description",
+]
+
+function normalizeDbRow(row) {
+  for (const column of STRING_COLUMNS) {
+    if (column in row) row[column] = toStringValue(row[column])
+  }
+  if (row.status !== undefined) {
+    row.status = row.status === "published" ? "published" : "draft"
+  }
+  if (row.tags !== undefined) row.tags = toStringArray(row.tags)
+  if (row.seo_keywords !== undefined) row.seo_keywords = toStringArray(row.seo_keywords)
+  if (row.published_at !== undefined) row.published_at = normalizeTimestamp(row.published_at)
+  if (row.read_time !== undefined) {
+    const value = Number(row.read_time)
+    row.read_time = Number.isFinite(value) && value > 0 ? Math.trunc(value) : 1
+  }
+  return row
+}
+
 export function estimateReadTime(content) {
   if (!content) return 1
   const text = String(content).replace(/<[^>]*>/g, "")
@@ -79,16 +109,28 @@ export function estimateReadTime(content) {
 }
 
 export function toDbPost(post = {}) {
-  const row = {}
+  const row = {
+    title: "",
+    slug: "",
+    persona: "artist",
+    content: "",
+    excerpt: "",
+    cover_image: "",
+    tags: [],
+    category: "",
+    status: "draft",
+    seo_title: "",
+    seo_description: "",
+    seo_keywords: [],
+    read_time: 1,
+  }
 
   for (const [field, column] of Object.entries(FIELD_TO_COLUMN)) {
     if (!(field in post)) continue
     row[column] = post[field]
   }
 
-  if (row.tags !== undefined) row.tags = toStringArray(row.tags)
-  if (row.seo_keywords !== undefined) row.seo_keywords = toStringArray(row.seo_keywords)
-  if (row.published_at !== undefined) row.published_at = normalizeTimestamp(row.published_at)
+  normalizeDbRow(row)
   if (row.read_time === undefined && "content" in post) {
     row.read_time = estimateReadTime(post.content)
   }
@@ -104,9 +146,7 @@ export function toDbPatch(patch = {}) {
     row[column] = patch[field]
   }
 
-  if (row.tags !== undefined) row.tags = toStringArray(row.tags)
-  if (row.seo_keywords !== undefined) row.seo_keywords = toStringArray(row.seo_keywords)
-  if (row.published_at !== undefined) row.published_at = normalizeTimestamp(row.published_at)
+  normalizeDbRow(row)
   if (row.read_time === undefined && "content" in patch) {
     row.read_time = estimateReadTime(patch.content)
   }

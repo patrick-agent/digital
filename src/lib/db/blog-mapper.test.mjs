@@ -28,6 +28,22 @@ test("toDbPost maps camelCase fields and computes read_time from content", () =>
   assert.equal(row.created_at, undefined)
 })
 
+test("toDbPost normalizes null string fields before insert", () => {
+  const row = toDbPost({
+    title: null,
+    slug: "slug",
+    category: null,
+    status: null,
+    excerpt: null,
+    content: "<p>one two</p>",
+  })
+
+  assert.equal(row.title, "")
+  assert.equal(row.category, "")
+  assert.equal(row.status, "draft")
+  assert.equal(row.excerpt, "")
+})
+
 test("toDbPatch only maps fields that were supplied", () => {
   const row = toDbPatch({ title: "New title", tags: null })
 
