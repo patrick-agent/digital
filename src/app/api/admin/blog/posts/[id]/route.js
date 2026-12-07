@@ -24,7 +24,7 @@ export async function PATCH(request, { params }) {
   try {
     const { id } = await params
     const body = await request.json()
-    const result = await updateBlogPost({ id, ...body })
+    const result = await updateBlogPost({ ...body, id })
     if (!result.success) return NextResponse.json({ error: result.error.message }, { status: 404 })
     const indexing = await notifyPublishedBlogPost(result.data)
     return NextResponse.json({ ...result.data, indexing })

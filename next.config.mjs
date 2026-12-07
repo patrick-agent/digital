@@ -12,8 +12,14 @@ const nextConfig = {
   productionBrowserSourceMaps: false, // Disable source maps in production
 
   compiler: {
-    removeConsole: process.env.NODE_ENV === 'production',
+    // Keep error logs in production; they are needed to diagnose storage/API failures.
+    removeConsole: process.env.NODE_ENV === 'production' ? { exclude: ['error'] } : false,
     styledComponents: true, // Optimize styled-components if used
+  },
+
+  // Ensure the local JSON fallback ships with every server trace.
+  outputFileTracingIncludes: {
+    '/*': ['./db/**/*.json'],
   },
 
   // Image optimization settings

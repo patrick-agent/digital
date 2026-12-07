@@ -47,6 +47,7 @@ export const PublicBlogPostSchema = z.object({
   seoTitle: z.string().default(""),
   seoDescription: z.string().default(""),
   seoKeywords: z.array(z.string()).default([]),
+  readTime: z.number().int().positive().optional(),
   createdAt: z.string().default(""),
   updatedAt: z.string().default(""),
 }).strip()

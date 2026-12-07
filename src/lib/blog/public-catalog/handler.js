@@ -49,7 +49,7 @@ export class PublicBlogHandler {
 
     try {
       const { category, tag, q, page = 1, limit = POSTS_PER_PAGE } = parsed.data
-      const result = await readPosts({ status: "published", page: 1, limit: 9999 })
+      const result = await readPosts({ status: "published", page: 1, limit: 9999, fields: "summary" })
       const canonicalPosts = filterCanonicalBlogPosts(result.data)
       let posts = canonicalPosts
 
@@ -155,7 +155,7 @@ export class PublicBlogHandler {
     }
 
     try {
-      const result = await readPosts({ status: "published", page: 1, limit: 9999 })
+      const result = await readPosts({ status: "published", page: 1, limit: 9999, fields: "summary" })
       const canonicalPosts = filterCanonicalBlogPosts(result.data)
       const candidates = canonicalPosts.filter((p) => p.id !== postId)
 
@@ -201,7 +201,7 @@ export class PublicBlogHandler {
 
   async categories() {
     try {
-      const result = await readPosts({ status: "published", page: 1, limit: 9999 })
+      const result = await readPosts({ status: "published", page: 1, limit: 9999, fields: "summary" })
       return getCategories(filterCanonicalBlogPosts(result.data))
     } catch {
       return []
@@ -210,7 +210,7 @@ export class PublicBlogHandler {
 
   async featured() {
     try {
-      const result = await readPosts({ status: "published", page: 1, limit: 9999 })
+      const result = await readPosts({ status: "published", page: 1, limit: 9999, fields: "summary" })
       const sorted = [...filterCanonicalBlogPosts(result.data)].sort(
         (a, b) => new Date(b.publishedAt || b.createdAt) - new Date(a.publishedAt || a.createdAt)
       )
@@ -222,7 +222,7 @@ export class PublicBlogHandler {
 
   async allSlugs() {
     try {
-      const result = await readPosts({ status: "published", page: 1, limit: 9999 })
+      const result = await readPosts({ status: "published", page: 1, limit: 9999, fields: "summary" })
       return filterCanonicalBlogPosts(result.data).map((p) => ({
         category: p.category,
         slug: p.slug,
@@ -236,7 +236,7 @@ export class PublicBlogHandler {
 
   async allTags() {
     try {
-      const result = await readPosts({ status: "published", page: 1, limit: 9999 })
+      const result = await readPosts({ status: "published", page: 1, limit: 9999, fields: "summary" })
       const tags = [...new Set(filterCanonicalBlogPosts(result.data).flatMap((p) => p.tags || []))].filter(Boolean)
       return tags.sort()
     } catch {

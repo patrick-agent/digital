@@ -3,8 +3,11 @@ import { existsSync } from "fs"
 import path from "path"
 
 const jsonCache = new Map()
+const blobCache = new Map()
 const isVercel = process.env.VERCEL === "1"
 const useBlobDb = isVercel || process.env.USE_VERCEL_BLOB_DB === "1" || process.env.DB_SYNC_MODE === "blob"
+const BLOB_CACHE_TTL_MS = Number(process.env.BLOB_READ_CACHE_TTL_MS || 60_000)
+const BLOB_UNAVAILABLE_CACHE_TTL_MS = 15_000
 
 function getDbDir() {
   return path.join(process.cwd(), "db")
@@ -89,32 +92,67 @@ async function ensureDbDir() {
   }
 }
 
+function invalidateBlobCache(filename) {
+  blobCache.delete(filename)
+}
+
 async function readBlobJson(filename) {
   const url = blobReadUrl(filename)
   if (!url || !blobToken()) return { status: "missing" }
 
+  const cached = blobCache.get(filename)
+  if (cached && cached.expiresAt > Date.now()) return cached.result
+
   try {
     const res = await fetch(url, { headers: blobAuthHeaders() })
-    if (res.status === 404) return { status: "missing" }
+
+    if (res.status === 404) {
+      return { status: "missing" }
+    }
+
     if (!res.ok) {
       const errorText = await res.text().catch(() => "")
-      throw createStorageError(
-        "BLOB_READ_FAILED",
-        filename,
-        `Blob read failed for ${filename} with status ${res.status}. ${errorText}`.trim()
-      )
+      const result = {
+        status: "unavailable",
+        error: createStorageError(
+          "BLOB_READ_FAILED",
+          filename,
+          `Blob read failed for ${filename} with status ${res.status}. ${errorText}`.trim()
+        ),
+      }
+      blobCache.set(filename, {
+        result,
+        expiresAt: Date.now() + BLOB_UNAVAILABLE_CACHE_TTL_MS,
+      })
+      return result
     }
 
     const text = await res.text()
-    return { status: "ok", data: parseJsonOrThrow(text, filename, "BLOB") }
+    const result = { status: "ok", data: parseJsonOrThrow(text, filename, "BLOB") }
+    blobCache.set(filename, {
+      result,
+      expiresAt: Date.now() + BLOB_CACHE_TTL_MS,
+    })
+    return result
   } catch (error) {
+    // Invalid/blank Blob JSON is a data-integrity problem, not an outage.
+    // Surface it instead of silently serving a potentially stale local copy.
     if (error?.name === "StorageError") throw error
-    throw createStorageError(
-      "BLOB_READ_FAILED",
-      filename,
-      `Blob read failed for ${filename}.`,
-      error
-    )
+
+    const result = {
+      status: "unavailable",
+      error: createStorageError(
+        "BLOB_READ_FAILED",
+        filename,
+        `Blob read failed for ${filename}.`,
+        error
+      ),
+    }
+    blobCache.set(filename, {
+      result,
+      expiresAt: Date.now() + BLOB_UNAVAILABLE_CACHE_TTL_MS,
+    })
+    return result
   }
 }
 
@@ -185,9 +223,13 @@ export async function readJSON(filename) {
     if (blobResult.status === "ok") {
       return ensureArrayData(blobResult.data, filename)
     }
-    if (blobResult.status === "missing") {
-      // Fall through to local file read
+    if (blobResult.status === "unavailable") {
+      console.error(
+        `[db] Blob unavailable for ${filename}; falling back to bundled local copy.`,
+        blobResult.error?.message || ""
+      )
     }
+    // "missing" or "unavailable" falls through to the local bundled copy.
   }
 
   const filePath = path.join(getDbDir(), filename)
@@ -222,7 +264,7 @@ export async function readJSON(filename) {
 export async function writeJSON(filename, data) {
   if (useBlobDb) {
     const ok = await writeBlob(filename, data)
-    jsonCache.delete(`blob:${filename}`)
+    invalidateBlobCache(filename)
     if (ok) return
     throw new Error(
       `Blob write failed for ${filename}. ` +
@@ -243,7 +285,13 @@ export async function readFileJSON(filename) {
     assertBlobConfig(filename)
     const blobResult = await readBlobJson(filename)
     if (blobResult.status === "ok") return blobResult.data
-    if (blobResult.status === "missing") return null
+    if (blobResult.status === "unavailable") {
+      console.error(
+        `[db] Blob unavailable for ${filename}; falling back to bundled local copy.`,
+        blobResult.error?.message || ""
+      )
+    }
+    // "missing" or "unavailable" falls through to the local bundled copy.
   }
 
   const filePath = path.join(getDbDir(), filename)
@@ -266,7 +314,7 @@ export async function readFileJSON(filename) {
 export async function writeFileJSON(filename, data) {
   if (useBlobDb) {
     const ok = await writeBlob(filename, data)
-    jsonCache.delete(`blob:${filename}`)
+    invalidateBlobCache(filename)
     if (ok) return
     throw new Error(
       `Blob write failed for ${filename}. ` +

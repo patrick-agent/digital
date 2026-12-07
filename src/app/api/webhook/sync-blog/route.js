@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { validateApiKey } from "@/lib/api-auth"
 import { createBlogPost, updateBlogPost, listBlogPosts } from "@/lib/blog/service"
-import { notifyPublishedBlogPost } from "@/lib/blog-indexing"
+import { notifyPublishedBlogPosts } from "@/lib/blog-indexing"
 import { slugify } from "@/lib/db/slug"
 
 const SHEET_STATUS_PUBLIC = "public"
@@ -62,6 +62,7 @@ export async function POST(request) {
     }
 
     const results = { created: 0, updated: 0, skipped: 0, indexed: 0, indexSkipped: 0, indexErrors: 0, errors: [] }
+    const postsToIndex = []
     const existingResult = await listBlogPosts({ persona: BLOG_PERSONA, limit: 9999 })
     const existingPosts = existingResult.success ? existingResult.data.items : []
 
@@ -80,27 +81,37 @@ export async function POST(request) {
         )
 
         if (existing) {
-          const result = await updateBlogPost({ id: existing.id, ...postData, slug: existing.slug })
+          const result = await updateBlogPost({ ...postData, id: existing.id, slug: existing.slug })
           if (!result.success) throw new Error(result.error.message)
-          const post = result.data
-          const indexing = await notifyPublishedBlogPost(post)
-          if (indexing.success) results.indexed++
-          else if (indexing.skipped) results.indexSkipped++
-          else results.indexErrors++
+          postsToIndex.push(result.data)
           results.updated++
         } else {
           const result = await createBlogPost(postData)
           if (!result.success) throw new Error(result.error.message)
-          const post = result.data
-          const indexing = await notifyPublishedBlogPost(post)
-          if (indexing.success) results.indexed++
-          else if (indexing.skipped) results.indexSkipped++
-          else results.indexErrors++
+          postsToIndex.push(result.data)
           results.created++
         }
       } catch (err) {
         const title = row.title || "(unknown)"
         results.errors.push({ row: title, error: err.message })
+      }
+    }
+
+    if (postsToIndex.length > 0) {
+      try {
+        const indexing = await notifyPublishedBlogPosts(postsToIndex)
+        const indexingResults = indexing.results || []
+        results.indexed = indexingResults.filter((item) => item.success).length
+        results.indexSkipped = indexingResults.filter((item) => item.skipped).length
+        results.indexErrors = indexingResults.filter(
+          (item) => !item.success && !item.skipped
+        ).length
+      } catch (error) {
+        results.indexErrors = postsToIndex.length
+        results.errors.push({
+          row: "(indexing)",
+          error: error instanceof Error ? error.message : String(error),
+        })
       }
     }
 

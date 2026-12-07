@@ -27,7 +27,7 @@ export async function PATCH(request, { params }) {
   try {
     const { param } = await params
     const body = await request.json()
-    const result = await updateBlogPost({ id: param, ...body })
+    const result = await updateBlogPost({ ...body, id: param })
 
     if (!result.success) {
       return NextResponse.json(

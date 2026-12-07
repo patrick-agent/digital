@@ -1,34 +1,55 @@
+import { unstable_cache } from "next/cache"
 import { PublicBlogHandler } from "./handler.js"
 
 const blogHandler = new PublicBlogHandler()
-
-export function listPublishedPosts(input) {
-  return blogHandler.list(input)
+const BLOG_CACHE_TAG = "blog-posts"
+const BLOG_CACHE_SECONDS = 300
+const cacheOptions = {
+  tags: [BLOG_CACHE_TAG],
+  revalidate: BLOG_CACHE_SECONDS,
 }
 
-export function getPublishedPost(input) {
-  return blogHandler.get(input)
-}
+export const listPublishedPosts = unstable_cache(
+  (input) => blogHandler.list(input),
+  ["blog-public-list"],
+  cacheOptions
+)
 
-export function getRelatedPublishedPosts(input) {
-  return blogHandler.related(input)
-}
+export const getPublishedPost = unstable_cache(
+  (input) => blogHandler.get(input),
+  ["blog-public-post"],
+  cacheOptions
+)
 
-export function getBlogCategories() {
-  return blogHandler.categories()
-}
+export const getRelatedPublishedPosts = unstable_cache(
+  (input) => blogHandler.related(input),
+  ["blog-public-related"],
+  cacheOptions
+)
 
-export function getFeaturedPublishedPost() {
-  return blogHandler.featured()
-}
+export const getBlogCategories = unstable_cache(
+  () => blogHandler.categories(),
+  ["blog-public-categories"],
+  cacheOptions
+)
 
-export function getAllPublishedSlugs() {
-  return blogHandler.allSlugs()
-}
+export const getFeaturedPublishedPost = unstable_cache(
+  () => blogHandler.featured(),
+  ["blog-public-featured"],
+  cacheOptions
+)
 
-export function getAllBlogTags() {
-  return blogHandler.allTags()
-}
+export const getAllPublishedSlugs = unstable_cache(
+  () => blogHandler.allSlugs(),
+  ["blog-public-slugs"],
+  cacheOptions
+)
+
+export const getAllBlogTags = unstable_cache(
+  () => blogHandler.allTags(),
+  ["blog-public-tags"],
+  cacheOptions
+)
 
 export function estimateReadTime(content) {
   return blogHandler.estimateReadTime(content)

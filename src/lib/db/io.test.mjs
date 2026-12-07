@@ -52,3 +52,34 @@ test("writeJSON persists data that can be read back", async () => {
   assert.match(raw, /post-1/)
   assert.deepEqual(data, [{ id: "post-1", title: "Hello" }])
 })
+
+test("readJSON falls back to the bundled local file when Blob is blocked", async () => {
+  const tempDir = await mkdtemp(path.join(os.tmpdir(), "studio-3d-io-"))
+  const dbDir = path.join(tempDir, "db")
+  await mkdir(dbDir, { recursive: true })
+  await writeFile(path.join(dbDir, "blog.json"), JSON.stringify([{ id: "local-post" }]), "utf-8")
+
+  const previousVercel = process.env.VERCEL
+  const previousToken = process.env.BLOB_READ_WRITE_TOKEN
+  const previousFetch = global.fetch
+
+  process.env.VERCEL = "1"
+  process.env.BLOB_READ_WRITE_TOKEN = "vercel_blob_rw_teststore_token"
+  global.fetch = async () => ({
+    ok: false,
+    status: 403,
+    text: async () => "Your store is blocked",
+  })
+
+  try {
+    const { readJSON } = await importFresh("src/lib/db/io.js")
+    const data = await withCwd(tempDir, () => readJSON("blog.json"))
+    assert.deepEqual(data, [{ id: "local-post" }])
+  } finally {
+    global.fetch = previousFetch
+    if (previousVercel === undefined) delete process.env.VERCEL
+    else process.env.VERCEL = previousVercel
+    if (previousToken === undefined) delete process.env.BLOB_READ_WRITE_TOKEN
+    else process.env.BLOB_READ_WRITE_TOKEN = previousToken
+  }
+})
