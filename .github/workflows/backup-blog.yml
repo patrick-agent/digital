@@ -1,0 +1,38 @@
+name: Backup blog data
+
+on:
+  schedule:
+    - cron: "0 18 * * *"
+  workflow_dispatch:
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: Export Supabase blog to JSON
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "Supabase secrets are not configured — skipping export."
+            exit 0
+          fi
+          mkdir -p backup
+          node scripts/supabase/export-blog.mjs --out="backup/blog-$(date -u +%Y-%m-%d).json"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: blog-backup-${{ github.run_id }}
+          path: backup/*.json
+          retention-days: 30
+          if-no-files-found: warn
